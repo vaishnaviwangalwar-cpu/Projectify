@@ -5,8 +5,9 @@ const REFRESH_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 const BASE_OPTION = {
   httpOnly: true,
-  secure: env.isProduction,
-  sameSite: 'lax',
+  // SameSite=None is only accepted by browsers together with Secure.
+  secure: env.isProduction || env.cookieSameSite === 'none',
+  sameSite: env.cookieSameSite,
 };
 
 const ACCESS_PATH = '/';

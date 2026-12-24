@@ -57,13 +57,22 @@ export const env = {
   port: int(process.env.PORT, 5000),
   mongoUri: process.env.MONGODB_URI,
   redisUrl: process.env.REDIS_URL || null,
-  clientUrl: process.env.CLIENT_URL ?? 'http://localhost:5173',
+  // Exact browser origin for CORS: no trailing slash.
+  clientUrl: (process.env.CLIENT_URL ?? 'http://localhost:5173').replace(/\/+$/, ''),
   jwt: {
     accessSecret: process.env.JWT_ACCESS_SECRET,
     refreshSecret: process.env.JWT_REFRESH_SECRET,
     accessExpiresIn: '15m',
     refreshExpiresIn: '7d',
   },
+  // Frontend and API on different sites (e.g. Vercel + Render) need
+  // SameSite=None (which requires HTTPS) or the browser drops the auth cookies.
+  // Same-site setups (app.example.com + api.example.com) can set 'lax'.
+  cookieSameSite: ['lax', 'strict', 'none'].includes(process.env.COOKIE_SAMESITE)
+    ? process.env.COOKIE_SAMESITE
+    : isProduction
+      ? 'none'
+      : 'lax',
   google: {
     enabled: googleConfigured,
     clientId: process.env.GOOGLE_CLIENT_ID,

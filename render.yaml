@@ -1,0 +1,21 @@
+# Render Blueprint — New + > Blueprint, pick this repo.
+services:
+  - type: web
+    name: projectify-api
+    runtime: node
+    rootDir: server
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false        # paste your Atlas string (with /projectify) in the dashboard
+      - key: CLIENT_URL
+        sync: false        # your Vercel URL, e.g. https://projectify.vercel.app
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
