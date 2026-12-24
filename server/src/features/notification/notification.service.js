@@ -1,6 +1,6 @@
 import { Notification } from './notification.model.js';
 import { emitToUser } from '../../shared/utils/socketEmitter.js';
-import { logger } from '../../core/logger/logger.js';
+import { NotFoundError } from '../../core/errors/errorTypes.js';
 
 
 export async function createNotification({
@@ -26,16 +26,24 @@ export async function createNotification({
 }
 
 export async function getNotifications(userId, { page = 1, limit = 20 } = {}) {
-  const [notifications, unreadCount] = await Promise.all([
+  const [notifications, unreadCount, total] = await Promise.all([
     Notification.find({ userId })
       .sort({ createdAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .populate('meta.actorId', 'name avatar'),
     Notification.countDocuments({ userId, read: false }),
+    Notification.countDocuments({ userId }),
   ]);
 
-  return { notifications, unreadCount };
+  return {
+    notifications,
+    unreadCount,
+    page,
+    limit,
+    total,
+    hasMore: page * limit < total,
+  };
 }
 
 
@@ -43,8 +51,9 @@ export async function markAsRead(userId, notificationId) {
   const notification = await Notification.findOneAndUpdate(
     { _id: notificationId, userId },
     { read: true },
-    { new: true },
+    { returnDocument: 'after' },
   );
+  if (!notification) throw new NotFoundError('Notification');
   return notification;
 }
 

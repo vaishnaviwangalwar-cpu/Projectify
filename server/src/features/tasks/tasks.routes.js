@@ -9,6 +9,7 @@ import {
   updateTaskSchema,
   reorderTasksSchema,
   getTasksSchema,
+  searchTasksSchema,
 } from './task.schema.js';
 import {
   getTasksController,
@@ -29,36 +30,42 @@ router.use(validateObjectId('workspaceId'));
 router.use(loadWorkspace);
 
 // ── Workspace-level task routes ───────────────────────────────────
-// These must be registered BEFORE /:projectId routes
-// to prevent Express matching 'reorder' or 'search' as a projectId
-
 router.post('/tasks/reorder', validate(reorderTasksSchema), reorderTasksController);
-router.get('/tasks/search', searchTasksController);
+router.get('/tasks/search/paginated', validate(searchTasksSchema), paginatedSearchController);
+router.get('/tasks/search', validate(searchTasksSchema), searchTasksController);
 router.get('/tasks/:taskId', validateObjectId('taskId'), getTaskController);
 router.patch('/tasks/:taskId', validateObjectId('taskId'), validate(updateTaskSchema), updateTaskController);
 router.delete('/tasks/:taskId', validateObjectId('taskId'), deleteTaskController);
-router.get('/tasks/search/paginated', paginatedSearchController); 
 
 // ── Project-scoped task routes ────────────────────────────────────
+// Canonical form (matches the README and the Postman collection):
+//   /api/workspaces/:workspaceId/projects/:projectId/tasks
+// The legacy form without the "projects/" segment is kept as an alias so
+// existing clients keep working.
+const projectTaskPaths = (suffix) => [
+  `/projects/:projectId/tasks${suffix}`,
+  `/:projectId/tasks${suffix}`,
+];
+
 router.get(
-  '/:projectId/tasks',
+  projectTaskPaths('/grouped'),
+  validateObjectId('projectId'),
+  validate(getTasksSchema),
+  getTasksGroupedController,
+);
+
+router.get(
+  projectTaskPaths(''),
   validateObjectId('projectId'),
   validate(getTasksSchema),
   getTasksController,
 );
 
-router.get(
-  '/:projectId/tasks/grouped',
-  validateObjectId('projectId'),
-  getTasksGroupedController,
-);
-
 router.post(
-  '/:projectId/tasks',
+  projectTaskPaths(''),
   validateObjectId('projectId'),
   validate(createTaskSchema),
   createTaskController,
 );
 
 export { router as taskRouter };
-

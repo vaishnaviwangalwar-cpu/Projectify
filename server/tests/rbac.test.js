@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import './helpers/setup.js';
-import { app } from '../app.js';
+import { app } from '../src/app.js';
 import { createUserAndLogin, authedRequest } from './helpers/auth.js';
-import { Task } from '../features/tasks/tasks.model.js';
-import { Project } from '../features/projects/projects.model.js';
-import { Workspace } from '../features/workspace/workspace.model.js';
-import { User } from '../features/auth/auth.model.js';
+import { Task } from '../src/features/tasks/tasks.model.js';
+import { Project } from '../src/features/projects/projects.model.js';
+import { Workspace } from '../src/features/workspace/workspace.model.js';
+import { User } from '../src/features/auth/auth.model.js';
 
 
 // Helper: add second user to workspace with given role

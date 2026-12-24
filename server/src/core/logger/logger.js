@@ -37,6 +37,8 @@ const prodFormat = combine(
 export const logger = winston.createLogger({
     levels: customLevels.levels,
     level: env.isProduction ? 'info' : 'debug',
+    // Keep test output readable; set TEST_LOGS=true to see everything.
+    silent: env.isTest && process.env.TEST_LOGS !== 'true',
     format: env.isProduction ? prodFormat : devFormat,
     transports: [
         new winston.transports.Console(),

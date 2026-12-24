@@ -82,6 +82,12 @@ const taskSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Denormalised so board cards can show a badge without a join.
+    commentCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   { timestamps: true },
 );

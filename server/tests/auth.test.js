@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import './helpers/setup.js';
-import { app } from '../app.js';
+import { app } from '../src/app.js';
 import { createUserAndLogin } from './helpers/auth.js';
 import jwt from 'jsonwebtoken';
-import { env } from '../config/env.js';
+import { env } from '../src/config/env.js';
 
 describe('Authentication', () => {
 

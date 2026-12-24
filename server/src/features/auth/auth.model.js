@@ -11,7 +11,7 @@ const userSchema = new mongoose.Schema({
 
     email: {
         type: String,
-        required: [true, ['Email is required']],
+        required: [true, 'Email is required'],
         unique: true,
         lowercase: true,
         trim: true,
@@ -40,6 +40,22 @@ const userSchema = new mongoose.Schema({
     },
     lastLoginAt: {
         type: Date,
+        default: null,
+    },
+    // Bumped to revoke every outstanding token (password reset, logout-all).
+    tokenVersion: {
+        type: Number,
+        default: 0,
+    },
+    // SHA-256 of the emailed reset token; the raw token is never stored.
+    passwordResetToken: {
+        type: String,
+        select: false,
+        default: null,
+    },
+    passwordResetExpires: {
+        type: Date,
+        select: false,
         default: null,
     },
 

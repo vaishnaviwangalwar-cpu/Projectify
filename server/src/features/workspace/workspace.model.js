@@ -50,25 +50,26 @@ const workspaceSchema = new mongoose.Schema({
     { timestamps: true },
 );
 
-
-//finding all workspace this user belongs to
+// Finding all workspaces this user belongs to
 workspaceSchema.index({ 'members.userId': 1 });
 
+// `userId` may be an ObjectId, or a populated user document (or null when the
+// referenced user was deleted) — normalise before comparing.
+function memberIdOf(member) {
+  const ref = member.userId;
+  if (!ref) return null;
+  return (ref._id ?? ref).toString();
+}
 
 workspaceSchema.methods.getMemberRole = function (userId) {
-  const member = this.members.find((m) => {
-    const memberId = m.userId._id || m.userId;
-
-    return memberId.toString() === userId.toString();
-  });
-
+  const target = userId.toString();
+  const member = this.members.find((m) => memberIdOf(m) === target);
   return member?.role ?? null;
 };
 
 workspaceSchema.methods.isMember = function (userId) {
-  return this.members.some((m) => {
-    const memberId = m.userId._id || m.userId;
-    return memberId.toString() === userId.toString();
-  });
+  const target = userId.toString();
+  return this.members.some((m) => memberIdOf(m) === target);
 };
+
 export const Workspace = mongoose.model('Workspace', workspaceSchema);

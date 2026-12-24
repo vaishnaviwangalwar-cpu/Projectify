@@ -10,6 +10,9 @@ const SignupPage = lazy(() => import('../../features/auth/pages/SignupPage.jsx')
 const ForgotPasswordPage = lazy(() =>
   import('../../features/auth/pages/ForgotPasswordPage.jsx'),
 );
+const ResetPasswordPage = lazy(() =>
+  import('../../features/auth/pages/ResetPasswordPage.jsx'),
+);
 const DashboardPage = lazy(() =>
   import('../../features/analytics/pages/DashboardPage.jsx'),
 );
@@ -46,6 +49,7 @@ export function AppRouter() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           {/* Protected routes */}
           <Route element={<ProtectedRoute />}>

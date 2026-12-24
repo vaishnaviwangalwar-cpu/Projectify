@@ -136,9 +136,6 @@ describe('Multi-Tenancy — Cross-workspace isolation', () => {
       .set('Cookie', tenantB.cookie)
       .set('X-Requested-With', 'XMLHttpRequest');
 
-    console.log('TASK LIST STATUS:', res.status);
-    console.log('TASK LIST BODY:', res.body);
-
     expect(res.status).toBe(200);
     expect(res.body.data).toHaveLength(0); // Zero tasks from workspace A leak in
   });

@@ -1,6 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { Calendar } from 'lucide-react';
+import { Calendar, CheckSquare, MessageSquare } from 'lucide-react';
 import {
   Avatar,
   AvatarFallback,
@@ -32,6 +32,10 @@ export function TaskCard({ task, onClick, isDragging = false }) {
     task.status !== 'done';
   const isDueToday =
     task.dueDate && isToday(new Date(task.dueDate));
+
+  const checklistTotal = task.checklist?.length ?? 0;
+  const checklistDone =
+    task.checklist?.filter((i) => i.completed).length ?? 0;
 
   return (
     <div
@@ -93,6 +97,29 @@ export function TaskCard({ task, onClick, isDragging = false }) {
             >
               <Calendar className="h-3 w-3" />
               {format(new Date(task.dueDate), 'MMM d')}
+            </span>
+          )}
+
+          {checklistTotal > 0 && (
+            <span
+              className={cn(
+                'flex items-center gap-0.5 text-xs text-muted-foreground',
+                checklistDone === checklistTotal && 'text-green-600',
+              )}
+              title="Checklist progress"
+            >
+              <CheckSquare className="h-3 w-3" />
+              {checklistDone}/{checklistTotal}
+            </span>
+          )}
+
+          {task.commentCount > 0 && (
+            <span
+              className="flex items-center gap-0.5 text-xs text-muted-foreground"
+              title="Comments"
+            >
+              <MessageSquare className="h-3 w-3" />
+              {task.commentCount}
             </span>
           )}
         </div>

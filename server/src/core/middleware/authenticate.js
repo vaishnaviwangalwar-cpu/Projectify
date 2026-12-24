@@ -1,43 +1,40 @@
 import asyncHandler from 'express-async-handler';
 import { verifyAccessToken } from '../../shared/utils/jwt.js';
-import { UnauthorizedError } from '../errors/errorTypes.js';
+import { UnauthorizedError, ForbiddenError } from '../errors/errorTypes.js';
 import { User } from '../../features/auth/auth.model.js';
 
 export const authenticate = asyncHandler(async (req, res, next) => {
-// console.log('==== AUTH DEBUG ====');
-//     console.log('req.cookies:', req.cookies);
-//     console.log('cookie header:', req.headers.cookie);
-//     console.log('host:', req.headers.host);
-//     console.log('method:', req.method);
-//     console.log('path:', req.path);
+  // Several routers share the /api/workspaces prefix; authenticate once.
+  if (req.user) return next();
 
+  const token = req.cookies?.accessToken;
+  if (!token) {
+    throw new UnauthorizedError('No token provided');
+  }
 
-    const token = req.cookies?.accessToken;
+  const decoded = verifyAccessToken(token);
 
-    
+  const user = await User.findById(decoded.userId).select('-password');
+  if (!user) {
+    throw new UnauthorizedError('User no longer exists');
+  }
 
-    if (!token) {
-        throw new UnauthorizedError('No token provided');
-    }
+  // Tokens issued before a password reset / "log out everywhere" are dead.
+  if ((decoded.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+    throw new UnauthorizedError('Session expired, please sign in again');
+  }
 
-    const decoded = verifyAccessToken(token);
+  req.user = user;
+  next();
+});
 
-    const user = await User.findById(decoded.userId).select('-password');
-    if (!user) {
-        throw new UnauthorizedError('user no longer exists');
-    }
-
-    req.user = user;
-
-    next();
-})
-
-//role based
+// Role check against the user's role in the *current workspace*
+// (requires loadWorkspace to have run first).
 export function requireRole(...roles) {
-    return asyncHandler(async (req, res, next) => {
-        if (!roles.includes(req.workspaceRole)) {
-            throw new ForbiddenError();
-        }
-        next();
-    });
+  return (req, res, next) => {
+    if (!roles.includes(req.workspaceRole)) {
+      throw new ForbiddenError();
+    }
+    next();
+  };
 }

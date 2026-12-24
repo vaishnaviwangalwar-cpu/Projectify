@@ -4,7 +4,7 @@ import { sendSuccess } from '../../shared/utils/response.js';
 
 export const getNotificationsController = asyncHandler(async (req, res) => {
   const result = await notificationService.getNotifications(req.user._id, {
-    page: Number(req.query.page) || 1,
+    page: Math.max(1, Number(req.query.page) || 1),
     limit: 20,
   });
   sendSuccess(res, result);

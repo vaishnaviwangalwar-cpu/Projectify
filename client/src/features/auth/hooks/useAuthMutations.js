@@ -74,3 +74,20 @@ export function useForgotPassword() {
     },
   });
 }
+
+export function useResetPassword() {
+  const navigate = useNavigate();
+
+  return useMutation({
+    mutationFn: authService.resetPassword,
+    onSuccess: () => {
+      toast.success('Password updated. Please sign in.');
+      navigate('/login');
+    },
+    onError: (error) => {
+      toast.error(
+        error.response?.data?.message ?? 'Could not reset password',
+      );
+    },
+  });
+}

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../../core/middleware/authenticate.js';
 import { validate } from '../../core/middleware/validate.js';
 import { apiLimiter } from '../../core/middleware/rateLimiter.js';
+import { validateObjectId } from '../../core/middleware/validateObjectId.js';
 
 import {
   loadWorkspace,
@@ -14,6 +15,7 @@ import {
   updateWorkspaceSchema,
   inviteMemberSchema,
   updateMemberRoleSchema,
+  removeMemberSchema,
   workspaceParamsSchema,
 } from './workspace.schema.js';
 
@@ -32,6 +34,8 @@ const router = Router();
 
 router.use(authenticate);
 router.use(apiLimiter);
+// Reject malformed ids up-front (Mongoose would otherwise throw a CastError).
+router.use('/:workspaceId', validateObjectId('workspaceId'));
 
 
 // ===== Workspace Routes =====
@@ -88,7 +92,7 @@ router.patch(
 
 router.delete(
   '/:workspaceId/members/:memberId',
-  validate(updateMemberRoleSchema), // or create removeMemberSchema
+  validate(removeMemberSchema),
   loadWorkspace,
   removeMemberController,
 );

@@ -21,13 +21,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../../shared/components/ui/select.jsx';
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from '../../../shared/components/ui/avatar.jsx';
 import { Separator } from '../../../shared/components/ui/separator.jsx';
 import { PriorityIcon } from './PriorityIcon.jsx';
+import { TaskComments } from './TaskComments.jsx';
+import { TaskChecklist } from './TaskChecklist.jsx';
+import { AssigneePicker } from './AssigneePicker.jsx';
 import { usePermission } from '../../../core/hooks/usePermission.js';
 import { formatDate } from '../../../shared/utils/date.js';
 import {
@@ -150,6 +148,15 @@ export function TaskModal({
                     </div>
                   </div>
                 )}
+
+                <TaskChecklist
+                  items={task.checklist}
+                  onChange={(checklist) => handleUpdate({ checklist })}
+                />
+
+                <Separator />
+
+                <TaskComments workspaceId={workspaceId} taskId={taskId} />
               </div>
 
               <div className="space-y-4 text-sm">
@@ -202,30 +209,11 @@ export function TaskModal({
                   <p className="text-xs text-muted-foreground mb-1">
                     Assignees
                   </p>
-                  {task.assignees?.length ? (
-                    <div className="flex flex-col gap-1.5">
-                      {task.assignees.map((user) => (
-                        <div
-                          key={user._id}
-                          className="flex items-center gap-1.5"
-                        >
-                          <Avatar className="h-5 w-5">
-                            <AvatarImage src={user.avatar} />
-                            <AvatarFallback className="text-[10px]">
-                              {user.name?.[0]}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span className="text-xs truncate">
-                            {user.name}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Unassigned
-                    </p>
-                  )}
+                  <AssigneePicker
+                    workspaceId={workspaceId}
+                    assignees={task.assignees}
+                    onChange={(ids) => handleUpdate({ assignees: ids })}
+                  />
                 </div>
 
                 <div>

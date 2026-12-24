@@ -76,6 +76,11 @@ export function useUpdateTask(workspaceId, projectId) {
         taskKeys.grouped(workspaceId, projectId, {}),
       );
 
+      // `assignees` is sent as ids but displayed as user objects, so it is
+      // left to the server response instead of being merged optimistically.
+      // eslint-disable-next-line no-unused-vars
+      const { assignees, ...optimistic } = data;
+
       queryClient.setQueryData(
         taskKeys.grouped(workspaceId, projectId, {}),
         (old) => {
@@ -83,7 +88,7 @@ export function useUpdateTask(workspaceId, projectId) {
           const updated = { ...old };
           for (const status of Object.keys(updated)) {
             updated[status] = updated[status].map((t) =>
-              t._id === taskId ? { ...t, ...data } : t,
+              t._id === taskId ? { ...t, ...optimistic } : t,
             );
           }
           return updated;
@@ -101,9 +106,14 @@ export function useUpdateTask(workspaceId, projectId) {
       }
       toast.error(error.response?.data?.message ?? 'Update failed');
     },
-    onSettled: () => {
+    onSettled: (_data, _error, { taskId }) => {
       queryClient.invalidateQueries({
         queryKey: taskKeys.grouped(workspaceId, projectId, {}),
+      });
+      // The open task dialog reads the detail query, which was never refreshed
+      // after an edit (status/priority changes appeared to do nothing).
+      queryClient.invalidateQueries({
+        queryKey: taskKeys.detail(workspaceId, taskId),
       });
     },
   });

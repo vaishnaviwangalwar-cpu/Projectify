@@ -7,6 +7,11 @@ import {
 
 
 export const loadWorkspace = asyncHandler(async (req, res, next) => {
+  // Several routers share the /api/workspaces/:workspaceId prefix; load once.
+  if (req.workspace && req.workspace._id.toString() === req.params.workspaceId) {
+    return next();
+  }
+
   const workspace = await Workspace.findById(req.params.workspaceId);
 
   if (!workspace) {

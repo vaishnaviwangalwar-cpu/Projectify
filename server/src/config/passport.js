@@ -4,14 +4,9 @@ import { User } from '../features/auth/auth.model.js';
 import { env } from './env.js';
 import { logger } from '../core/logger/logger.js';
 
-/*console.log({
-  clientId: env.google.clientId,
-  callback: env.google.callbackUrl,
-  hasSecret: !!env.google.clientSecret,
-});
-*/
-
-passport.use(
+// Google sign-in is optional; the strategy is only registered when the
+// GOOGLE_* variables are present (see config/env.js).
+if (env.google.enabled) passport.use(
   new GoogleStrategy(
     {
       clientID: env.google.clientId,

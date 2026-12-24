@@ -29,7 +29,7 @@ export const deleteWorkspaceController = asyncHandler(async (req, res) => {
 });
 
 export const inviteMemberController = asyncHandler(async (req, res) => {
-  const member = await workspaceService.inviteMember(req.workspace, req.body);
+  const member = await workspaceService.inviteMember(req.workspace, req.body, req.user._id);
   sendCreated(res, { member }, 'Member invited successfully');
 });
 

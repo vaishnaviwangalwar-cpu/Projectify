@@ -3,20 +3,21 @@ import { env } from './env.js';
 import { logger } from '../core/logger/logger.js';
 
 export async function connectDB() {
-    try {
-        mongoose.set('strictQuery', true);
+  mongoose.set('strictQuery', true);
 
-        const conn = await mongoose.connect(env.mongoUri, {
-            dbName: 'projectify',
-        });
+  mongoose.connection.on('disconnected', () => {
+    logger.warn('MongoDB disconnected — the driver will keep retrying');
+  });
+  mongoose.connection.on('reconnected', () => logger.info('MongoDB reconnected'));
 
-        logger.info(`MongoDB connected: ${conn.connection.host}`);
-
-        mongoose.connection.on('disconnected', () => {
-            logger.warn('MongoDB disconnected - retrying...');
-        });
-    } catch (error) {
-        logger.error('MOngoDB connection failed', { error: error.message, stack: error.stack });
-        process.exit(1);
-    }
+  try {
+    const conn = await mongoose.connect(env.mongoUri, {
+      dbName: 'projectify',
+      serverSelectionTimeoutMS: 8000,
+    });
+    logger.info(`MongoDB connected: ${conn.connection.host}`);
+  } catch (error) {
+    logger.error('MongoDB connection failed', { error: error.message });
+    throw error; // server.js logs and exits non-zero
+  }
 }

@@ -38,11 +38,11 @@ export const ENDPOINTS = {
   },
   tasks: {
     list: (workspaceId, projectId) =>
-      `/api/workspaces/${workspaceId}/${projectId}/tasks`,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/tasks`,
     grouped: (workspaceId, projectId) =>
-      `/api/workspaces/${workspaceId}/${projectId}/tasks/grouped`,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/tasks/grouped`,
     create: (workspaceId, projectId) =>
-      `/api/workspaces/${workspaceId}/${projectId}/tasks`,
+      `/api/workspaces/${workspaceId}/projects/${projectId}/tasks`,
     byId: (workspaceId, taskId) =>
       `/api/workspaces/${workspaceId}/tasks/${taskId}`,
     update: (workspaceId, taskId) =>
@@ -55,6 +55,12 @@ export const ENDPOINTS = {
       `/api/workspaces/${workspaceId}/tasks/search`,
     searchPaginated: (workspaceId) =>
       `/api/workspaces/${workspaceId}/tasks/search/paginated`,
+  },
+  comments: {
+    list: (workspaceId, taskId) =>
+      `/api/workspaces/${workspaceId}/tasks/${taskId}/comments`,
+    byId: (workspaceId, taskId, commentId) =>
+      `/api/workspaces/${workspaceId}/tasks/${taskId}/comments/${commentId}`,
   },
   analytics: {
     workspaceStats: (workspaceId) =>

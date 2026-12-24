@@ -1,5 +1,7 @@
 import { Task, STATUSES, PRIORITIES } from '../tasks/tasks.model.js';
 import { Project } from '../projects/projects.model.js';
+import mongoose from 'mongoose';
+import { NotFoundError } from '../../core/errors/errorTypes.js';
 
 // ─────────────────────────────────────────────────────────────
 // Workspace-level stats
@@ -122,7 +124,14 @@ export async function getWorkspaceStats(workspaceId) {
 // ─────────────────────────────────────────────────────────────
 // Project-level stats
 // ─────────────────────────────────────────────────────────────
-export async function getProjectStats(projectId, workspaceId) {
+export async function getProjectStats(projectIdParam, workspaceId) {
+  // Mongoose casts ids for find()/countDocuments() but NOT inside aggregate()
+  // pipelines — a string projectId matched nothing, so every figure was zero.
+  const projectId = new mongoose.Types.ObjectId(projectIdParam);
+
+  const project = await Project.exists({ _id: projectId, workspaceId });
+  if (!project) throw new NotFoundError('Project');
+
   const [
     tasksByStatus,
     tasksByAssignee,

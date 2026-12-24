@@ -1,5 +1,6 @@
 import { Project } from './projects.model.js';
 import { Epic } from './epic.model.js';
+import { Comment } from '../comments/comment.model.js';
 import {
   NotFoundError,
   ForbiddenError,
@@ -57,6 +58,8 @@ export async function deleteProject(projectId, workspaceId, userRole) {
 
   const Task = await getTaskModel();
 
+  // Children first, project last, so a mid-way failure can simply be retried.
+  await Comment.deleteMany({ projectId });
   await Epic.deleteMany({ projectId });
   await Task.deleteMany({ projectId });
   await project.deleteOne();

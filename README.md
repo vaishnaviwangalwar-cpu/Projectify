@@ -163,9 +163,10 @@ task_manager/
 ### Prerequisites
 
 - Node.js 18+
-- MongoDB Atlas account (free M0 tier works)
-- Upstash Redis account (free tier works)
-- Google Cloud Console project (for OAuth)
+- MongoDB — a local `mongod` or a free MongoDB Atlas M0 cluster
+- *Optional:* Redis/Upstash (shared rate limiting; without it limits are kept in memory)
+- *Optional:* a Google Cloud OAuth client (without it the Google button reports "not configured")
+- *Optional:* an SMTP server for password-reset e-mails (without it the link is printed in the server log)
 
 ### 1. Clone the repository
 
@@ -181,36 +182,19 @@ cd server
 npm install
 ```
 
-Create `server/.env`:
+Copy the example and fill in the three required values (`MONGODB_URI` and the two JWT secrets):
 
-```env
-# Server
-PORT=5000
-NODE_ENV=development
-
-# Database
-MONGODB_URI=mongodb+srv://user:password@cluster.mongodb.net/projectify
-
-# Redis (use rediss:// for Upstash TLS)
-REDIS_URL=rediss://default:password@your-instance.upstash.io:6379
-
-# JWT — generate with: node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
-JWT_ACCESS_SECRET=your_64_char_hex_here
-JWT_REFRESH_SECRET=different_64_char_hex_here
-
-# Frontend URL (for CORS)
-CLIENT_URL=http://localhost:5173
-
-# Google OAuth — from console.cloud.google.com
-GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=GOCSPX-your_secret
-GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
+```bash
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"   # run twice, one per secret
 ```
+
+Everything else in `.env.example` (Redis, Google OAuth, SMTP, rate limits) is optional.
 
 Start the server:
 
 ```bash
-npm run dev
+npm run dev      # nodemon + src/server.js
 ```
 
 ### 3. Seed the database (optional)
@@ -245,13 +229,7 @@ Password: Demo@1234
 
 ```bash
 cd ../client
-npm install
-
-# Install Shadcn UI components
-npx shadcn-ui@latest init
-npx shadcn-ui@latest add button input label textarea card dialog dropdown-menu \
-  select avatar badge separator progress skeleton scroll-area popover \
-  collapsible command tooltip
+npm install      # the Shadcn components are already vendored in src/shared/components/ui
 ```
 
 Create `client/.env`:
@@ -287,6 +265,9 @@ http://localhost:5000/api/docs.json
 | GET | /api/auth/me | ✅ | any |
 | POST | /api/auth/logout | ✅ | any |
 | POST | /api/auth/refresh | ❌ | — |
+| POST | /api/auth/logout-all | ✅ | any |
+| POST | /api/auth/forgot-password | ❌ | — |
+| POST | /api/auth/reset-password | ❌ | — |
 | GET | /api/workspaces | ✅ | any |
 | POST | /api/workspaces | ✅ | any |
 | GET | /api/workspaces/:id | ✅ | member |
@@ -311,12 +292,33 @@ http://localhost:5000/api/docs.json
 | PATCH | /api/workspaces/:id/tasks/:tid | ✅ | member |
 | DELETE | /api/workspaces/:id/tasks/:tid | ✅ | creator/admin |
 | POST | /api/workspaces/:id/tasks/reorder | ✅ | member |
+| GET | /api/workspaces/:id/tasks/:tid/comments | ✅ | member |
+| POST | /api/workspaces/:id/tasks/:tid/comments | ✅ | member |
+| PATCH | /api/workspaces/:id/tasks/:tid/comments/:cid | ✅ | author |
+| DELETE | /api/workspaces/:id/tasks/:tid/comments/:cid | ✅ | author/admin |
 | GET | /api/workspaces/:id/tasks/search | ✅ | member |
 | GET | /api/workspaces/:id/stats | ✅ | member |
 | GET | /api/workspaces/:id/projects/:pid/stats | ✅ | member |
 | GET | /api/notifications | ✅ | any |
 | PATCH | /api/notifications/:nid/read | ✅ | any |
 | PATCH | /api/notifications/read-all | ✅ | any |
+
+---
+
+## Testing
+
+```bash
+cd server
+npm test                                   # uses mongodb-memory-server (downloads a mongod binary on first run)
+TEST_MONGODB_URI=mongodb://127.0.0.1:27017/projectify_test npm test   # …or any local MongoDB
+```
+
+82 tests cover auth & sessions, password reset, RBAC, multi-tenant isolation, mass-assignment / injection
+hardening, tasks, comments, analytics, notifications, rate limiting, and real Socket.io delivery
+(events are triggered by real HTTP requests, not simulated).
+
+> **Calling the API with curl/Postman:** state-changing requests must send `X-Requested-With: XMLHttpRequest`
+> (CSRF protection is now enforced in every environment, not just production).
 
 ---
 
@@ -381,7 +383,7 @@ These are deliberate tradeoffs, not oversights:
 | Limitation | Impact | Fix |
 |---|---|---|
 | No MongoDB transactions on cascade delete | Project delete is not atomic across 3 collections | Wrap in `session.startTransaction()` |
-| Refresh tokens not stored | Can't revoke individual sessions immediately | Store in Redis, delete to revoke |
+| Refresh tokens not stored | Individual sessions can't be revoked (but `tokenVersion` revokes *all* of a user's sessions — used by password reset and `logout-all`) | Store session ids in Redis |
 | Regex search (no text index) | Full collection scan on every search | Add `$text` index or Atlas Search |
 | No Socket.io Redis adapter | Rooms break across multiple server instances | Add `@socket.io/redis-adapter` |
 | No optimistic locking on task reorder | Concurrent drags = last write wins | Add `version` field, reject stale writes |
@@ -411,8 +413,8 @@ The server emits to scoped rooms — not broadcast.
 
 | Room | Joined when | Events received |
 |------|------------|-----------------|
-| `project:{id}` | User opens a Kanban board | `task:created`, `task:updated`, `task:deleted`, `task:reordered` |
-| `workspace:{id}` | User enters any workspace page | `member:joined`, `member:removed` |
+| `project:{id}` | User opens a Kanban board (**members only**) | `task:created`, `task:updated`, `task:deleted`, `task:reordered`, `comment:created`, `comment:updated`, `comment:deleted` |
+| `workspace:{id}` | User enters any workspace page (**members only**) | `member:joined`, `member:removed` |
 | `user:{id}` | User connects (automatic) | `notification:new` |
 
 ---

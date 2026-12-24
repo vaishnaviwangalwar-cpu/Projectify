@@ -1,269 +1,170 @@
-import {
-  describe,
-  it,
-  expect,
-  beforeAll,
-  afterAll,
-  afterEach,
-} from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { createServer } from 'http';
 import { io as Client } from 'socket.io-client';
 import { startDb, stopDb, clearDb } from './helpers/db.js';
-import { app } from '../app.js';
-import { initSocket } from '../config/socket.js'; // export your initSocket function
-import { User } from '../features/auth/auth.model.js';
-import { Workspace } from '../features/workspace/workspace.model.js';
-import { signAccessToken } from '../shared/utils/jwt.js';
-import bcrypt from 'bcrypt';
+import { app } from '../src/app.js';
+import { initSocket, closeSocket } from '../src/config/socket.js';
+import { signAccessToken } from '../src/shared/utils/jwt.js';
+import {
+  createUserAndLogin, addMemberAndLogin, createProject, authedRequest,
+} from './helpers/auth.js';
 
 let httpServer;
-let serverAddress;
-
-// Helper: build a cookie string with a valid JWT
-async function buildSocketCookie(userId) {
-  const token = signAccessToken({ userId: userId.toString() });
-  return `accessToken=${token}`;
-}
-
-// Helper: wait for an event with timeout
-function waitForEvent(socket, event, timeoutMs = 2000) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`Timeout: event '${event}' not received within ${timeoutMs}ms`));
-    }, timeoutMs);
-
-    socket.once(event, (data) => {
-      clearTimeout(timer);
-      resolve(data);
-    });
-  });
-}
-
-// Helper: assert event is NOT received within timeout
-function assertNoEvent(socket, event, timeoutMs = 800) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve('no-event'), timeoutMs);
-    socket.once(event, (data) => {
-      clearTimeout(timer);
-      reject(new Error(`Unexpected event '${event}' was received: ${JSON.stringify(data)}`));
-    });
-  });
-}
+let url;
+const sockets = [];
 
 beforeAll(async () => {
   await startDb();
-
   httpServer = createServer(app);
   initSocket(httpServer);
-
-  await new Promise(resolve => httpServer.listen(0, resolve));
-  const port = httpServer.address().port;
-  serverAddress = `http://localhost:${port}`;
+  await new Promise((resolve) => httpServer.listen(0, resolve));
+  url = `http://localhost:${httpServer.address().port}`;
 });
 
-afterAll(async () => {
-  await new Promise(resolve => httpServer.close(resolve));
-  await stopDb();
-});
-
-// Wipe between tests
 afterEach(async () => {
+  while (sockets.length) sockets.pop().disconnect();
   await clearDb();
 });
 
-describe('Socket.io — Real-time isolation', () => {
-
-  // ── AUTHENTICATED USER CONNECTS ──────────────────────────────────
-
-  it('authenticated user can connect and receives socket id', async () => {
-    const hashed = await bcrypt.hash('Test@1234', 10);
-    const user = await User.create({ name: 'Socket User', email: 'su@test.com', password: hashed, isVerified: true });
-    const cookie = await buildSocketCookie(user._id);
-
-    const socket = Client(serverAddress, {
-      extraHeaders: { cookie },
-      autoConnect: false,
-    });
-
-    await new Promise((resolve, reject) => {
-      socket.on('connect', resolve);
-      socket.on('connect_error', reject);
-      socket.connect();
-    });
-
-    expect(socket.id).toBeTruthy();
-    socket.disconnect();
-  });
-
-  // ── UNAUTHENTICATED USER CANNOT CONNECT ─────────────────────────
-
-  it('unauthenticated socket connection is rejected', async () => {
-    const socket = Client(serverAddress, {
-      autoConnect: false,
-    });
-
-    await new Promise((resolve) => {
-      socket.on('connect_error', (err) => {
-        expect(err.message).toMatch(/authentication|token|unauthorized/i);
-        resolve();
-      });
-      socket.connect();
-    });
-
-    expect(socket.connected).toBe(false);
-    socket.disconnect();
-  });
-
-  // ── EVENT IN ONE PROJECT ROOM REACHES ROOM MEMBERS ──────────────
-
-  it('task:updated event reaches both clients in the same project room', async () => {
-    const hashed = await bcrypt.hash('Test@1234', 10);
-    const userA = await User.create({ name: 'A', email: 'a@socket.com', password: hashed, isVerified: true });
-    const userB = await User.create({ name: 'B', email: 'b@socket.com', password: hashed, isVerified: true });
-
-    const cookieA = await buildSocketCookie(userA._id);
-    const cookieB = await buildSocketCookie(userB._id);
-    const projectId = 'project123';
-
-    // Connect both
-    const socketA = Client(serverAddress, { extraHeaders: { cookie: cookieA }, autoConnect: false });
-    const socketB = Client(serverAddress, { extraHeaders: { cookie: cookieB }, autoConnect: false });
-
-    await Promise.all([
-      new Promise(r => { socketA.on('connect', r); socketA.connect(); }),
-      new Promise(r => { socketB.on('connect', r); socketB.connect(); }),
-    ]);
-
-    // Both join the same project room
-    socketA.emit('project:join', projectId);
-    socketB.emit('project:join', projectId);
-    await new Promise(r => setTimeout(r, 100)); // let joins register
-
-    // B listens for the event
-    const receivedByB = waitForEvent(socketB, 'task:updated');
-
-    // A emits (simulating what the server would do after a task update)
-    // In real tests, you'd call the HTTP endpoint which triggers the emit
-    // For socket isolation testing we can test the room mechanism directly
-    socketA.emit('test:broadcast', { room: `project:${projectId}`, event: 'task:updated', data: { task: { _id: 't1', title: 'Updated' } } });
-
-    const data = await receivedByB;
-    expect(data.task._id).toBe('t1');
-
-    socketA.disconnect();
-    socketB.disconnect();
-  });
-
-  // ── CORE TEST: EMIT IN ONE WORKSPACE ROOM, OTHER WORKSPACE GETS NOTHING ──
-
-  it('task:updated in workspace A project room does NOT reach workspace B client', async () => {
-    const hashed = await bcrypt.hash('Test@1234', 10);
-    const userA = await User.create({ name: 'WA', email: 'wa@socket.com', password: hashed, isVerified: true });
-    const userB = await User.create({ name: 'WB', email: 'wb@socket.com', password: hashed, isVerified: true });
-
-    const wsA = await Workspace.create({
-  name: 'WS A',
-  slug: 'ws-a',
-  createdBy: userA._id,
-  members: [{ userId: userA._id, role: 'owner' }],
+afterAll(async () => {
+  await closeSocket();
+  await new Promise((resolve) => httpServer.close(resolve));
+  await stopDb();
 });
 
-const wsB = await Workspace.create({
-  name: 'WS B',
-  slug: 'ws-b',
-  createdBy: userB._id,
-  members: [{ userId: userB._id, role: 'owner' }],
+function cookieHeader(userId) {
+  return `accessToken=${signAccessToken({ userId: userId.toString(), tv: 0 })}`;
+}
+
+async function connect(userId) {
+  const socket = Client(url, { extraHeaders: { cookie: cookieHeader(userId) }, autoConnect: false, transports: ['websocket'] });
+  sockets.push(socket);
+  await new Promise((resolve, reject) => {
+    socket.on('connect', resolve);
+    socket.on('connect_error', reject);
+    socket.connect();
+  });
+  return socket;
+}
+
+const join = (socket, event, id) =>
+  new Promise((resolve) => socket.emit(event, id, resolve));
+
+const nextEvent = (socket, event, timeout = 2000) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no "${event}" within ${timeout}ms`)), timeout);
+    socket.once(event, (data) => { clearTimeout(timer); resolve(data); });
+  });
+
+const noEvent = (socket, event, ms = 600) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(true), ms);
+    socket.once(event, (data) => { clearTimeout(timer); reject(new Error(`unexpected ${event}: ${JSON.stringify(data)}`)); });
+  });
+
+describe('Socket.io — authentication', () => {
+  it('connects with a valid cookie and rejects anonymous clients', async () => {
+    const u = await createUserAndLogin({ email: 'so1@test.com' });
+    expect((await connect(u.userId)).connected).toBe(true);
+
+    const anon = Client(url, { autoConnect: false, transports: ['websocket'] });
+    sockets.push(anon);
+    const err = await new Promise((resolve) => { anon.on('connect_error', resolve); anon.connect(); });
+    expect(err.message).toMatch(/authentication/i);
+  });
 });
 
-    const cookieA = await buildSocketCookie(userA._id);
-    const cookieB = await buildSocketCookie(userB._id);
+describe('Socket.io — room authorization (members only)', () => {
+  it('refuses to join a workspace / project you do not belong to', async () => {
+    const a = await createUserAndLogin({ email: 'so2@test.com' });
+    const b = await createUserAndLogin({ email: 'so3@test.com' });
+    const project = await createProject(a.workspaceId, a.userId);
 
-    const socketA = Client(serverAddress, { extraHeaders: { cookie: cookieA }, autoConnect: false });
-    const socketB = Client(serverAddress, { extraHeaders: { cookie: cookieB }, autoConnect: false });
+    const sb = await connect(b.userId);
+    expect(await join(sb, 'workspace:join', a.workspaceId)).toMatchObject({ ok: false });
+    expect(await join(sb, 'project:join', project._id.toString())).toMatchObject({ ok: false });
+    expect(await join(sb, 'project:join', 'not-an-id')).toMatchObject({ ok: false });
 
-    await Promise.all([
-      new Promise(r => { socketA.on('connect', r); socketA.connect(); }),
-      new Promise(r => { socketB.on('connect', r); socketB.connect(); }),
-    ]);
+    const sa = await connect(a.userId);
+    expect(await join(sa, 'workspace:join', a.workspaceId)).toEqual({ ok: true });
+    expect(await join(sa, 'project:join', project._id.toString())).toEqual({ ok: true });
+  });
+});
 
-    // A joins their project room, B joins their DIFFERENT project room
-    const projectAId = `project-of-ws-${wsA._id}`;
-    const projectBId = `project-of-ws-${wsB._id}`;
+describe('Socket.io — live events from real HTTP requests', () => {
+  it('task:created reaches members of the project room and nobody else', async () => {
+    const a = await createUserAndLogin({ email: 'so4@test.com' });
+    const teammate = await addMemberAndLogin(a.workspaceId, 'member');
+    const outsider = await createUserAndLogin({ email: 'so5@test.com' });
+    const project = await createProject(a.workspaceId, a.userId);
 
-    socketA.emit('project:join', projectAId);
-    socketB.emit('project:join', projectBId);
-    await new Promise(r => setTimeout(r, 100));
+    const sTeammate = await connect(teammate.userId);
+    const sOutsider = await connect(outsider.userId);
+    await join(sTeammate, 'project:join', project._id.toString());
+    await join(sOutsider, 'project:join', project._id.toString()); // refused
 
-    // Assert B receives NOTHING when A's room gets an event
-    const noEventForB = assertNoEvent(socketB, 'task:updated', 800);
+    const received = nextEvent(sTeammate, 'task:created');
+    const leaked = noEvent(sOutsider, 'task:created');
 
-    // Simulate event in A's room only
-    socketA.emit('test:broadcast', {
-      room: `project:${projectAId}`,
-      event: 'task:updated',
-      data: { task: { _id: 't-secret', title: 'WS A private task' } },
-    });
+    await authedRequest('post', `/api/workspaces/${a.workspaceId}/projects/${project._id}/tasks`, a.cookie)
+      .send({ title: 'Live!' });
 
-    // This should resolve without error — B received nothing
-    await expect(noEventForB).resolves.toBe('no-event');
-
-    socketA.disconnect();
-    socketB.disconnect();
+    expect((await received).task.title).toBe('Live!');
+    await expect(leaked).resolves.toBe(true);
   });
 
-  // ── USER ROOM ISOLATION — NOTIFICATIONS ─────────────────────────
+  it('comment:created and task:deleted are broadcast to the board', async () => {
+    const a = await createUserAndLogin({ email: 'so6@test.com' });
+    const project = await createProject(a.workspaceId, a.userId);
+    const s = await connect(a.userId);
+    await join(s, 'project:join', project._id.toString());
 
-  it('notification:new for user A does NOT reach user B', async () => {
-    const hashed = await bcrypt.hash('Test@1234', 10);
-    const userA = await User.create({ name: 'NA', email: 'na@socket.com', password: hashed, isVerified: true });
-    const userB = await User.create({ name: 'NB', email: 'nb@socket.com', password: hashed, isVerified: true });
+    const created = await authedRequest('post', `/api/workspaces/${a.workspaceId}/projects/${project._id}/tasks`, a.cookie)
+      .send({ title: 'T' });
+    const taskId = created.body.data.task._id;
 
-    const cookieA = await buildSocketCookie(userA._id);
-    const cookieB = await buildSocketCookie(userB._id);
+    const commentEvent = nextEvent(s, 'comment:created');
+    await authedRequest('post', `/api/workspaces/${a.workspaceId}/tasks/${taskId}/comments`, a.cookie).send({ body: 'hello' });
+    expect((await commentEvent).comment.body).toBe('hello');
 
-    const socketA = Client(serverAddress, { extraHeaders: { cookie: cookieA }, autoConnect: false });
-    const socketB = Client(serverAddress, { extraHeaders: { cookie: cookieB }, autoConnect: false });
-
-    await Promise.all([
-      new Promise(r => { socketA.on('connect', r); socketA.connect(); }),
-      new Promise(r => { socketB.on('connect', r); socketB.connect(); }),
-    ]);
-
-    await new Promise(r => setTimeout(r, 100)); // let auto-join user rooms settle
-
-    // B should not receive a notification meant for A
-    const noEventForB = assertNoEvent(socketB, 'notification:new', 800);
-
-    // Server emits to A's user room only
-    socketA.emit('test:user-notify', {
-      userId: userA._id.toString(),
-      notification: { _id: 'n1', title: 'For A only' },
-    });
-
-    await expect(noEventForB).resolves.toBe('no-event');
-
-    socketA.disconnect();
-    socketB.disconnect();
+    const deleted = nextEvent(s, 'task:deleted');
+    await authedRequest('delete', `/api/workspaces/${a.workspaceId}/tasks/${taskId}`, a.cookie);
+    expect((await deleted).taskId).toBe(taskId);
   });
 
-  // ── DISCONNECT LEAVES ROOM ───────────────────────────────────────
+  it('notification:new is delivered only to the addressed user', async () => {
+    const a = await createUserAndLogin({ email: 'so7@test.com' });
+    const assignee = await addMemberAndLogin(a.workspaceId, 'member');
+    const bystander = await addMemberAndLogin(a.workspaceId, 'member');
+    const project = await createProject(a.workspaceId, a.userId);
 
-  it('client does not receive events after disconnecting', async () => {
-    const hashed = await bcrypt.hash('Test@1234', 10);
-    const user = await User.create({ name: 'Disc', email: 'disc@socket.com', password: hashed, isVerified: true });
-    const cookie = await buildSocketCookie(user._id);
+    const sAssignee = await connect(assignee.userId);
+    const sBystander = await connect(bystander.userId);
+    const got = nextEvent(sAssignee, 'notification:new');
+    const leaked = noEvent(sBystander, 'notification:new');
 
-    const socket = Client(serverAddress, { extraHeaders: { cookie }, autoConnect: false });
-    await new Promise(r => { socket.on('connect', r); socket.connect(); });
+    await authedRequest('post', `/api/workspaces/${a.workspaceId}/projects/${project._id}/tasks`, a.cookie)
+      .send({ title: 'For you', assignees: [assignee.userId] });
 
-    socket.emit('project:join', 'proj-disc');
-    await new Promise(r => setTimeout(r, 100));
+    expect((await got).notification.type).toBe('task_assigned');
+    await expect(leaked).resolves.toBe(true);
+  });
 
-    socket.disconnect();
-    await new Promise(r => setTimeout(r, 100));
+  it('a removed member is evicted from the workspace rooms immediately', async () => {
+    const a = await createUserAndLogin({ email: 'so8@test.com' });
+    const member = await addMemberAndLogin(a.workspaceId, 'member');
+    const project = await createProject(a.workspaceId, a.userId);
 
-    const noEvent = assertNoEvent(socket, 'task:updated', 600);
-    // Nothing should arrive on a disconnected socket
-    await expect(noEvent).resolves.toBe('no-event');
+    const s = await connect(member.userId);
+    await join(s, 'project:join', project._id.toString());
+    await join(s, 'workspace:join', a.workspaceId);
+
+    const removed = nextEvent(s, 'member:removed');
+    await authedRequest('delete', `/api/workspaces/${a.workspaceId}/members/${member.userId}`, a.cookie);
+    await removed;
+
+    const leaked = noEvent(s, 'task:created');
+    await authedRequest('post', `/api/workspaces/${a.workspaceId}/projects/${project._id}/tasks`, a.cookie).send({ title: 'secret' });
+    await expect(leaked).resolves.toBe(true);
   });
 });

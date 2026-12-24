@@ -2,54 +2,55 @@ import Redis from 'ioredis';
 import { env } from './env.js';
 import { logger } from '../core/logger/logger.js';
 
-export const redis = new Redis(env.redisUrl, {
-  maxRetriesPerRequest: 3,
-  retryStrategy(times) {
-    if (times > 3) {
-      logger.warn('Redis connection failed after 3 retries');
-      return null;
-    }
-    return Math.min(times * 200, 2000);
-  },
-  // Upstash requires TLS — this handles the rediss:// protocol
-  tls: env.redisUrl.startsWith('rediss://') ? {} : undefined,
-  // Upstash connections are serverless — they close after inactivity
-  // This keeps the connection alive
-  keepAlive: 30000,
-  // Upstash doesn't support WAIT command — disable it
-  enableAutoPipelining: false,
-  // Don't use lazyConnect with Upstash — connect immediately
-  lazyConnect: false,
-});
+/**
+ * Redis is optional. When REDIS_URL is not set (or Redis is down) the rate
+ * limiter transparently uses a per-process in-memory store instead.
+ * `redis` is therefore `null` when not configured — always check before use.
+ */
+export const redis = env.redisUrl && !env.isTest
+  ? new Redis(env.redisUrl, {
+      maxRetriesPerRequest: 2,
+      // Keep trying forever with a capped back-off; the limiter falls back to
+      // memory while the connection is down instead of failing requests.
+      retryStrategy: (times) => Math.min(times * 500, 5000),
+      tls: env.redisUrl.startsWith('rediss://') ? {} : undefined,
+      keepAlive: 30000,
+      enableAutoPipelining: false,
+    })
+  : null;
 
-redis.on('connect', () => logger.info('Redis connected'));
-redis.on('ready', () => logger.info('Redis ready'));
-redis.on('error', (err) => logger.error('Redis error', { error: err.message }));
-redis.on('reconnecting', () => logger.warn('Redis reconnecting...'));
+if (redis) {
+  redis.on('ready', () => logger.info('Redis ready'));
+  redis.on('error', (err) => logger.warn('Redis error', { error: err.message }));
+  redis.on('end', () => logger.warn('Redis connection closed'));
+}
 
-// With lazyConnect: false, no need to manually call connect
-// Redis connects automatically when the instance is created
-// Keep this function for compatibility but it's a no-op now
-export async function connectRedis() {
-  if (redis.status === 'ready') {
-    logger.info('Redis already connected');
-    return;
+export const isRedisReady = () => Boolean(redis) && redis.status === 'ready';
+
+/** Wait briefly for Redis at boot, but never block startup on it. */
+export async function connectRedis(timeoutMs = 3000) {
+  if (!redis) {
+    logger.info('REDIS_URL not set — using in-memory rate limiting');
+    return false;
   }
+  if (isRedisReady()) return true;
 
-  // Wait for ready event with a timeout
-  await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      reject(new Error('Redis connection timeout after 10s'));
-    }, 10000);
-
+  const ready = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), timeoutMs);
     redis.once('ready', () => {
-      clearTimeout(timeout);
-      resolve();
-    });
-
-    redis.once('error', (err) => {
-      clearTimeout(timeout);
-      reject(err);
+      clearTimeout(timer);
+      resolve(true);
     });
   });
+
+  if (!ready) {
+    logger.warn(
+      'Redis not reachable yet — continuing with in-memory rate limiting until it is',
+    );
+  }
+  return ready;
+}
+
+export async function disconnectRedis() {
+  if (redis) await redis.quit().catch(() => redis.disconnect());
 }

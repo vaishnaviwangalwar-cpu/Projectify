@@ -43,6 +43,7 @@ export const updateTaskController = asyncHandler(async (req, res) => {
     req.params.taskId,
     req.workspace._id,
     req.body,
+    req.user._id,
   );
   sendSuccess(res, { task }, 'Task updated');
 });
@@ -75,12 +76,7 @@ export const searchTasksController = asyncHandler(async (req, res) => {
 });
 
 export const paginatedSearchController = asyncHandler(async (req, res) => {
-  const { q, page, limit } = req.query;
-  const result = await taskService.paginatedSearch(
-    req.workspace._id,
-    q,
-    Number(page) || 1,
-    Number(limit) || 20,
-  );
+  const { q, page, limit } = req.query; // validated & coerced by searchTasksSchema
+  const result = await taskService.paginatedSearch(req.workspace._id, q, page, limit);
   sendPagination(res, result.tasks, result);
 });

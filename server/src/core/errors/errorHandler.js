@@ -3,9 +3,10 @@ import { logger } from '../logger/logger.js';
 import { env } from '../../config/env.js';
 
 export function errorHandler(err, req, res, next) {
-    logger.error({
-        message: err.message,
-        stack: err.stack,
+    const isClientError = err instanceof AppError && err.statusCode < 500;
+    logger[isClientError ? 'warn' : 'error'](err.message, {
+        ...(isClientError ? {} : { stack: err.stack }),
+        requestId: req.requestId,
         path: req.path,
         method: req.method,
         statusCode: err.statusCode,
@@ -19,6 +20,31 @@ export function errorHandler(err, req, res, next) {
       errorCode: err.errorCode,
       message: err.message,
       ...(err.errors && { errors: err.errors }),
+    });
+  }
+
+  // Malformed JSON / oversized body (thrown by express.json)
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({
+      success: false,
+      errorCode: 'BAD_REQUEST',
+      message: 'Malformed JSON in request body',
+    });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({
+      success: false,
+      errorCode: 'PAYLOAD_TOO_LARGE',
+      message: 'Request body too large',
+    });
+  }
+
+  // Mongoose cast error (e.g. an id that is not a valid ObjectId)
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      errorCode: 'BAD_REQUEST',
+      message: `Invalid ${err.path ?? 'value'}`,
     });
   }
 

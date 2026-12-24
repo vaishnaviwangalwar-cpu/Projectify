@@ -1,51 +1,44 @@
-import helmet from 'helmet';
-import mongoSanitize from 'express-mongo-sanitize';
 import hpp from 'hpp';
-import { env } from '../../config/env.js';
 
-
-export const helmetConfig = helmet({
-
-  contentSecurityPolicy: {
-    directives: {
-      defaultSrc: ["'self'"],
-      scriptSrc: ["'self'"],
-      styleSrc: ["'self'", "'unsafe-inline'"], 
-      imgSrc: ["'self'", 'data:', 'https:'],
-      connectSrc: ["'self'", env.clientUrl],
-      fontSrc: ["'self'"],
-      objectSrc: ["'none'"],
-      frameSrc: ["'none'"],
-      upgradeInsecureRequests: env.isProduction ? [] : null,
-    },
-  },
-  noSniff: true,
-
-  frameguard: { action: 'deny' },
-
-  hsts: env.isProduction
-    ? { maxAge: 31536000, includeSubDomains: true }
-    : false,
-
-  hidePoweredBy: true,
-});
-
-
-export const mongoSanitizeConfig = mongoSanitize({
-  replaceWith: '_',
-  onSanitize: ({ req, key }) => {
-   
-    console.warn(`Sanitized key: ${key} from ${req.ip}`);
-  },
-});
-
-
+// ── HTTP parameter pollution ──────────────────────────────────────
 export const hppConfig = hpp({
-  whitelist: [
-    
-    'status',
-    'priority',
-    'assignees',
-    'labels',
-  ],
+  whitelist: ['status', 'priority', 'assignees', 'labels'],
 });
+
+// ── NoSQL-operator injection ──────────────────────────────────────
+// `express-mongo-sanitize` assigns to req.query, which is read-only in
+// Express 5 (it throws), so it can't be used. This is an equivalent that
+// strips keys starting with "$" or containing "." from body, query & params.
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isUnsafeKey(key) {
+  return key.startsWith('$') || key.includes('.');
+}
+
+export function sanitizeValue(value) {
+  if (Array.isArray(value)) return value.map(sanitizeValue);
+  if (!isPlainObject(value)) return value;
+
+  const clean = {};
+  for (const [key, inner] of Object.entries(value)) {
+    if (isUnsafeKey(key)) continue;
+    clean[key] = sanitizeValue(inner);
+  }
+  return clean;
+}
+
+export function sanitizeInput(req, res, next) {
+  if (req.body) req.body = sanitizeValue(req.body);
+  if (req.params) req.params = sanitizeValue(req.params);
+
+  Object.defineProperty(req, 'query', {
+    value: sanitizeValue(req.query),
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  });
+
+  next();
+}

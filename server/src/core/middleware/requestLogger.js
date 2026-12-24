@@ -14,7 +14,7 @@ export function requestLogger(req, res, next) {
             : res.statusCode >= 400 ? 'warn'
                 : 'info';
 
-        logger[level]({
+        logger[level](`${req.method} ${req.originalUrl.split('?')[0]} ${res.statusCode} ${duration}ms`, {
             requestId,
             method: req.method,
             path: req.path,
