@@ -256,55 +256,6 @@ Raw OpenAPI JSON:
 http://localhost:5000/api/docs.json
 ```
 
-### Quick endpoint reference
-
-| Method | Endpoint | Auth | Min Role |
-|--------|----------|------|----------|
-| POST | /api/auth/signup | ❌ | — |
-| POST | /api/auth/login | ❌ | — |
-| GET | /api/auth/me | ✅ | any |
-| POST | /api/auth/logout | ✅ | any |
-| POST | /api/auth/refresh | ❌ | — |
-| POST | /api/auth/logout-all | ✅ | any |
-| POST | /api/auth/forgot-password | ❌ | — |
-| POST | /api/auth/reset-password | ❌ | — |
-| GET | /api/workspaces | ✅ | any |
-| POST | /api/workspaces | ✅ | any |
-| GET | /api/workspaces/:id | ✅ | member |
-| PATCH | /api/workspaces/:id | ✅ | admin |
-| DELETE | /api/workspaces/:id | ✅ | owner |
-| POST | /api/workspaces/:id/members/invite | ✅ | admin |
-| PATCH | /api/workspaces/:id/members/:mId/role | ✅ | admin |
-| DELETE | /api/workspaces/:id/members/:mId | ✅ | admin |
-| GET | /api/workspaces/:id/projects | ✅ | member |
-| POST | /api/workspaces/:id/projects | ✅ | member |
-| GET | /api/workspaces/:id/projects/:pid | ✅ | member |
-| PATCH | /api/workspaces/:id/projects/:pid | ✅ | member |
-| DELETE | /api/workspaces/:id/projects/:pid | ✅ | admin |
-| GET | /api/workspaces/:id/projects/:pid/epics | ✅ | member |
-| POST | /api/workspaces/:id/projects/:pid/epics | ✅ | member |
-| PATCH | /api/workspaces/:id/projects/:pid/epics/:eid | ✅ | member |
-| DELETE | /api/workspaces/:id/projects/:pid/epics/:eid | ✅ | admin |
-| GET | /api/workspaces/:id/projects/:pid/tasks | ✅ | member |
-| GET | /api/workspaces/:id/projects/:pid/tasks/grouped | ✅ | member |
-| POST | /api/workspaces/:id/projects/:pid/tasks | ✅ | member |
-| GET | /api/workspaces/:id/tasks/:tid | ✅ | member |
-| PATCH | /api/workspaces/:id/tasks/:tid | ✅ | member |
-| DELETE | /api/workspaces/:id/tasks/:tid | ✅ | creator/admin |
-| POST | /api/workspaces/:id/tasks/reorder | ✅ | member |
-| GET | /api/workspaces/:id/tasks/:tid/comments | ✅ | member |
-| POST | /api/workspaces/:id/tasks/:tid/comments | ✅ | member |
-| PATCH | /api/workspaces/:id/tasks/:tid/comments/:cid | ✅ | author |
-| DELETE | /api/workspaces/:id/tasks/:tid/comments/:cid | ✅ | author/admin |
-| GET | /api/workspaces/:id/tasks/search | ✅ | member |
-| GET | /api/workspaces/:id/stats | ✅ | member |
-| GET | /api/workspaces/:id/projects/:pid/stats | ✅ | member |
-| GET | /api/notifications | ✅ | any |
-| PATCH | /api/notifications/:nid/read | ✅ | any |
-| PATCH | /api/notifications/read-all | ✅ | any |
-
----
-
 ## Testing
 
 ```bash
@@ -345,23 +296,6 @@ Seven independent database queries run simultaneously instead of sequentially. R
 ### 7. Feature-based folder structure
 Each feature owns its routes, controller, service, model, and schemas together. Services never touch `req` or `res` — they receive plain arguments and return plain data, making them independently testable and reusable.
 
----
-
-## Security Measures
-
-| Layer | Protects Against |
-|-------|-----------------|
-| Helmet | XSS via CSP, clickjacking, MIME sniffing |
-| express-mongo-sanitize | NoSQL injection (`$gt`, `$where` operators) |
-| HPP | HTTP parameter pollution |
-| Custom CSRF header | Cross-site request forgery |
-| SameSite=Lax cookies | CSRF on cross-site requests |
-| HttpOnly cookies | XSS-based token theft |
-| Redis rate limiting (3 tiers) | Brute force, credential stuffing |
-| Zod validation | Malformed and malicious input |
-| validateObjectId middleware | MongoDB CastError crashes |
-
----
 ---
 
 # 🛡️ Security Middleware Pipeline
@@ -504,9 +438,8 @@ MIT License — see [LICENSE](LICENSE) for details.
 ---
 ## 👨‍💻 Author
 
-Built as a production-inspired full-stack portfolio project to explore the engineering challenges behind modern project management platforms like Jira.
+Studied https://github.com/Siddhi561/Projectify and did some improvements to build a full-stack portfolio project to explore the engineering challenges behind modern project management platforms like Jira.
 
 This project showcases secure authentication, workspace-based multi-tenancy, role-based access control (RBAC), real-time collaboration with Socket.io, scalable REST APIs, MongoDB data modeling, Redis-backed rate limiting, and modern React development.
 
-If you found this project helpful or learned something from it, consider giving it a ⭐ to support the project.
 
