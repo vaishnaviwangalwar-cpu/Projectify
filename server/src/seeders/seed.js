@@ -123,7 +123,7 @@ const EPIC_COLORS = [
 
 async function seed() {
   console.log('Connecting to MongoDB...');
-  await mongoose.connect(process.env.MONGODB_URI);
+  await mongoose.connect(process.env.MONGODB_URI, { dbName: 'projectify' });
   console.log('Connected.');
 
   if (SHOULD_CLEAR) {
