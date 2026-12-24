@@ -48,6 +48,10 @@ app.use(sanitizeInput);
 app.use(hppConfig);
 app.use(requestLogger);
 
+app.get('/', (req, res) => {
+  res.status(200).json({ success: true, message: 'Projectify API is running' });
+});
+
 // ── Health (before rate limiting so probes are never throttled) ───
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
