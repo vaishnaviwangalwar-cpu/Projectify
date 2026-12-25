@@ -5,8 +5,8 @@ A real-time, multi-tenant project management app: workspaces, Kanban boards, tas
 **Live demo:** https://projectify-theta-one.vercel.app
 *(The API runs on a free tier and sleeps when idle, so the first request can take up to a minute.)*
 
-[Dashboard](docs/Screenshots(56).png)
-[Kanban Board](docs/Screenshots(55).png)
+[Dashboard](docs/images/DashBoard.png)
+[Kanban Board](docs/images/KanbanBoard.png)
 
 ---
 
@@ -45,32 +45,9 @@ flowchart LR
 - **Security**: inputs validated and stripped with Zod, NoSQL operators sanitized, CSRF header required, rate limiting, versioned tokens for session revocation
 - **Real-time**: Socket.io rooms are per workspace and per project, and joining requires membership
 
-## Run it locally
-
-Requires Node 18+ and a MongoDB instance (local or Atlas).
-
-```bash
-# API
-cd server
-cp .env.example .env      # set MONGODB_URI and two different JWT secrets
-npm install
-npm run seed              # optional demo data
-npm start                 # http://localhost:5000
-
-# Client (new terminal)
-cd client
-npm install
-echo "VITE_API_URL=http://localhost:5000" > .env
-npm run dev               # http://localhost:5173
-```
-
-Redis, Google OAuth and SMTP are optional. Without them the app uses in-memory rate limiting, hides Google sign-in, and prints password-reset links in the server log.
-
 ```bash
 cd server && npm test     # runs the full suite (uses a local or in-memory MongoDB)
 ```
-
-Deployment notes (Vercel + Render + Atlas) are in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## About this repository
 
